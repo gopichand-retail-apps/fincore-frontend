@@ -104,7 +104,12 @@ UI entry and interaction owners:
 - [src/InsightsPage.tsx](../src/InsightsPage.tsx)
 - [src/SignInPage.tsx](../src/SignInPage.tsx)
 - [src/StatementsPage.tsx](../src/StatementsPage.tsx)
+- [src/TransferFeedback.tsx](../src/TransferFeedback.tsx)
+- [src/TransferFormPanel.tsx](../src/TransferFormPanel.tsx)
+- [src/TransferFormView.tsx](../src/TransferFormView.tsx)
+- [src/TransferHistory.tsx](../src/TransferHistory.tsx)
 - [src/TransfersPage.tsx](../src/TransfersPage.tsx)
+- [src/transfer-intent.ts](../src/transfer-intent.ts)
 
 The active model is [public/fincore-model.json](../public/fincore-model.json). Preserve existing loading, empty, validation, permission, success, and failure states; model text does not provide server identity. This is a web SPA; the current source owns view/tab selection and component lifecycle. The Vercel rewrite is hosting configuration, not an additional UI router. Follow the authored source for request cancellation, retry, focus cleanup, and local preference behavior; do not infer an offline queue where none exists.
 
