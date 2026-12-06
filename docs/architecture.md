@@ -1,6 +1,6 @@
 # FinCore Frontend Architecture
 
-Maintained in this independent Git repository at **docs/architecture.md**. Updated **2026-11-09**. The guide covers the implemented stack, interfaces, data model, operational limits, and release requirements.
+Maintained in this independent Git repository at **docs/architecture.md**. Updated **2026-12-06**. The guide covers the implemented stack, interfaces, data model, operational limits, and release requirements.
 
 ## Contents
 
@@ -83,12 +83,12 @@ The browser is an untrusted presentation client. Build-time `VITE_IS_MOCK` defau
 | [src/config.ts](../src/config.ts)                                                                                                                                                                  | Build-time API mode selection                                      |
 | [src/content.tsx](../src/content.tsx)                                                                                                                                                              | Content loading/provider contract                                  |
 | [src/content-schema.ts](../src/content-schema.ts)                                                                                                                                                  | Runtime boundary validation                                        |
-| [src/AccountsPage.tsx](../src/AccountsPage.tsx)<br>[src/App.tsx](../src/App.tsx)<br>[src/BeneficiariesPage.tsx](../src/BeneficiariesPage.tsx)<br>[src/DashboardPage.tsx](../src/DashboardPage.tsx) | Screens, composition, and interaction owners; see screen inventory |
+| [src/AccountsPage.tsx](../src/AccountsPage.tsx)<br>[src/App.tsx](../src/App.tsx)<br>[src/BeneficiariesPage.tsx](../src/BeneficiariesPage.tsx)<br>[src/DashboardPage.tsx](../src/DashboardPage.tsx)<br>[src/TransferFormPanel.tsx](../src/TransferFormPanel.tsx)<br>[src/TransferFormView.tsx](../src/TransferFormView.tsx)<br>[src/TransferHistory.tsx](../src/TransferHistory.tsx)<br>[src/TransferFeedback.tsx](../src/TransferFeedback.tsx)<br>[src/TransfersPage.tsx](../src/TransfersPage.tsx)<br>[src/transfer-intent.ts](../src/transfer-intent.ts) | Screens, composition, transfer recovery, and interaction owners; see screen inventory |
 | [src/App.css](../src/App.css)<br>[src/index.css](../src/index.css)                                                                                                                                 | Authored styling and adaptation rules                              |
 | [public/fincore-model.json](../public/fincore-model.json)                                                                                                                                          | Active public content/locale contract; no private credentials      |
-| [e2e](../e2e)                                                                                                                                                                                      | Existing test/support directory; configured does not mean rerun    |
-| [.github/workflows](../.github/workflows)                                                                                                                                                          | Configured CI; hosted outcomes require separate verification       |
-| [src/api.test.ts](../src/api.test.ts)<br>[src/config.test.ts](../src/config.test.ts)                                                                                                               | Examples of existing colocated tests                               |
+| [e2e](../e2e)                                                                                                                                                                                      | Playwright E2E specs (`data-mode.spec.ts`, `transfer-recovery.spec.ts`) |
+| [.github/workflows](../.github/workflows)                                                                                                                                                          | Pinned `Quality` workflow (`quality.yml`) reading `.nvmrc` (`24.15.0`) |
+| [src/api.test.ts](../src/api.test.ts)<br>[src/config.test.ts](../src/config.test.ts)<br>[src/TransfersPage.test.tsx](../src/TransfersPage.test.tsx)                                                | Colocated Vitest unit and component recovery suites                |
 
 The source map follows the existing framework directories and test placement.
 
@@ -241,6 +241,7 @@ Configured npm scripts, from this repository with Node **24.15.0**; use `npm.cmd
 | `npm.cmd run test`          | `vitest run`                                                                            |
 | `npm.cmd run test:coverage` | `vitest run --coverage`                                                                 |
 | `npm.cmd run test:e2e`      | `playwright test`                                                                       |
+| `npm.cmd audit`             | Audit all npm dependencies (run in `Quality` CI; 0 vulnerabilities after `DEP-01`)      |
 | `npm.cmd run format:check`  | `prettier --check "src/**/*.{ts,tsx,css}" "e2e/**/*.{ts,tsx}" "*.{ts,js,json,html,md}"` |
 | `npm.cmd run preview`       | `vite preview`                                                                          |
 
@@ -272,11 +273,9 @@ The two Git repositories remain separate. Each owns one maintained README and th
 
 ## 13. Dated verification and limitations
 
-Last documentation review: **2026-11-09**. The checks below distinguish documentation validation from application and deployment testing.
+Last documentation review: **2026-12-06**. The checks below distinguish documentation validation from application and deployment testing.
 
-- Repository-local guide, README link, source-path references, section/contents anchors, and Mermaid syntax: passed documentation validation.
-- New application tests/builds, coverage, dependency audits, browser/device accessibility/performance, hosted CI, and Vercel deployment: **not rerun for the documentation updates**.
-- Frontend production builds passed on 2026-11-09 with Node 24.15.0. Build success does not establish that all application quality gates pass.
+- Round D (2026-12-06): resolved dev-tooling audit findings (`DEP-01`, `npm.cmd audit` clean at 0 vulnerabilities), split `TransfersPage.tsx` into `TransferFormPanel.tsx`, `TransferFormView.tsx`, `TransferHistory.tsx`, and `TransfersPage.tsx` (`FC-D1`), added unit recovery/validation tests in `src/TransfersPage.test.tsx` raising transfer components to 100% branch coverage (`62` tests across `10` files, **96.61% statements, 92.62% branches, 95.67% functions, 98.01% lines**), and replaced legacy `AGENTS.md` with short app facts while archiving the original to `docs/history/agents-blueprint.md` (`FC-D3`).
 - Outstanding baseline limit: No bank connection or real funds. A role-error translation, real identity, hosted database recovery, and deployment remain open.
 
 The baseline results below record earlier validation. Re-run the listed commands against the current revision before release.
