@@ -206,6 +206,13 @@ describe('typed API client', () => {
     })
   })
 
+  it('decodes the demo login rate limit without treating the request as a successful session', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ token: 'csrf-token', headerName: 'X-CSRF-TOKEN' }))
+      .mockResolvedValueOnce(jsonResponse({ code: 'RATE_LIMITED' }, 429))
+    await expect(api.login('customer-riley')).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 })
+  })
+
   it('uses server error codes when valid and a safe fallback for malformed errors and responses', async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse({ error: { code: 'ACCESS_DENIED', message: 'Access denied', requestId: 'request-1' } }, 403),

@@ -195,6 +195,9 @@ async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit 
     }
   }
   if (!response.ok) {
+    if (response.status === 429 && z.object({ code: z.literal('RATE_LIMITED') }).safeParse(payload).success) {
+      throw new ApiFailure('The demo login limit was reached.', 'RATE_LIMITED', response.status)
+    }
     const error = apiErrorSchema.safeParse(payload)
     if (error.success) {
       throw new ApiFailure(error.data.error.message, error.data.error.code, response.status, error.data.error.requestId)

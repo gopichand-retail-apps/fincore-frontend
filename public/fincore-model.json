@@ -235,6 +235,7 @@
     "content.retry": "Retry",
     "content.retrying": "Checking for updated content…",
     "errors.requestFailed": "The request could not be completed. Try again.",
+    "errors.RATE_LIMITED": "Too many sign-in attempts. Wait a minute, then try again.",
     "errors.API_UNAVAILABLE": "FinCore API is unreachable. Start the backend and retry.",
     "errors.INVALID_RESPONSE": "The server returned an unexpected response.",
     "errors.REQUEST_FAILED": "The request could not be completed.",

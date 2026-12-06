@@ -81,6 +81,8 @@ If the public content model is unavailable or fails validation, FinCore opens wi
 
 ## Demo boundary
 
+If the demo sign-in limit is reached, FinCore shows when to try again and keeps the selected profile.
+
 Choose a synthetic customer, operations, or auditor profile. The client uses same-origin sessions, CSRF, request IDs, and trace IDs. It does not use external fonts, remote images, analytics, real account registration, banking credentials, or payment providers. No funds move.
 This portfolio prototype is not a bank or a production financial service. Local safeguards do not establish legal, privacy, security, or regulatory compliance and cannot guarantee avoidance of fines. Do not expose it publicly or use real financial or personal data without qualified, jurisdiction-specific review.
 
