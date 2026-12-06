@@ -142,13 +142,14 @@ export class ApiFailure extends Error {
 
 let csrfState: z.infer<typeof csrfSchema> | null = null
 
-async function csrfToken(): Promise<z.infer<typeof csrfSchema>> {
+async function csrfToken(signal?: AbortSignal | null): Promise<z.infer<typeof csrfSchema>> {
   if (csrfState) return csrfState
   const target = resolveApiRequest('/api/v1/auth/csrf', apiModeConfiguration)
   let response: Response
   try {
     response = await fetch(target.url, {
       credentials: target.credentials,
+      signal,
       headers: {
         'X-Request-ID': crypto.randomUUID(),
         'X-Trace-ID': crypto.randomUUID(),
@@ -162,6 +163,7 @@ async function csrfToken(): Promise<z.infer<typeof csrfSchema>> {
   const parsed = csrfSchema.safeParse(await response.json())
   if (!parsed.success)
     throw new ApiFailure('The server returned an unexpected security response.', 'INVALID_RESPONSE', response.status)
+  signal?.throwIfAborted()
   csrfState = parsed.data
   return parsed.data
 }
@@ -172,7 +174,7 @@ async function request<T>(path: string, schema: z.ZodType<T>, init: RequestInit 
   headers.set('X-Trace-ID', crypto.randomUUID())
   if (init.body !== undefined) headers.set('Content-Type', 'application/json')
   if (init.method && init.method !== 'GET') {
-    const token = await csrfToken()
+    const token = await csrfToken(init.signal)
     headers.set(token.headerName, token.token)
   }
 
@@ -231,9 +233,11 @@ export const api = {
       memo: string
     },
     idempotencyKey: string,
+    signal?: AbortSignal,
   ) =>
     request('/api/v1/transfers', transferSchema, {
       ...postBody(body),
+      signal,
       headers: { 'Idempotency-Key': idempotencyKey },
     }),
   beneficiaries: () => request('/api/v1/beneficiaries', beneficiaryEnvelopeSchema),

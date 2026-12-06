@@ -73,6 +73,10 @@ statement-export E2E matrix remains incomplete. The current frontend CI workflow
 Playwright because it does not check out the separate backend repository; E2E is currently a local
 verification step.
 
+## Transfer confirmation
+
+Review and send confirms the current draft. A failed connection, timeout, or server error leaves the draft and its request key available under **Awaiting confirmation**. **Retry with the same request** sends the same instruction. The posted result shows the server's transfer reference, including when the first response was lost.
+
 ## Demo boundary
 
 Choose a synthetic customer, operations, or auditor profile. The client uses same-origin sessions, CSRF, request IDs, and trace IDs. It does not use external fonts, remote images, analytics, real account registration, banking credentials, or payment providers. No funds move.

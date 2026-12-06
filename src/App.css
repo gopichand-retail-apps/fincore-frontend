@@ -1079,9 +1079,12 @@
 }
 .transfer-success > div {
   display: flex;
+  min-width: 0;
   flex-direction: column;
+  overflow-wrap: anywhere;
 }
-.transfer-success strong {
+.transfer-success h4 {
+  margin: 0;
   font-size: 9px;
 }
 .transfer-success small {

@@ -299,6 +299,7 @@ describe('FinCore customer workflows', () => {
         memo: 'Savings transfer',
       },
       expect.any(String),
+      expect.any(AbortSignal),
     )
     await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(2))
 

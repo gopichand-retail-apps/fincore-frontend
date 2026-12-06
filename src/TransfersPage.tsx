@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Check, CircleAlert, RotateCw, ShieldCheck } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CircleAlert, ShieldCheck } from 'lucide-react'
 import type { Account, Beneficiary, DemoUser, Transfer } from './api'
-import { api } from './api'
 import { useContent } from './content-context'
-import { dataString, dataStringFrom, dataStringRecord, errorMessage } from './content-schema'
+import { dataString, dataStringFrom, dataStringRecord } from './content-schema'
 import { formatDateTime, formatMoney, parseMoneyToMinor } from './format'
+import { TransferFeedback } from './TransferFeedback'
+import { useTransferIntent, type TransferState } from './transfer-intent'
 
 interface TransfersPageProps {
   accounts: Account[]
@@ -44,11 +45,10 @@ interface TransferFormViewProps {
   destinationId: string
   amount: string
   memo: string
-  busy: boolean
-  error: string
   fieldErrors: TransferFieldErrors
-  success: Transfer | null
-  onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>
+  state: TransferState
+  onRetry: () => void
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
   onSourceChange: (value: string) => void
   onDestinationChange: (value: string) => void
   onAmountChange: (value: string) => void
@@ -111,10 +111,12 @@ function TransferFormPanel({ accounts, beneficiaries, isCustomer, onCompleted }:
   const [destinationId, setDestinationId] = useState('')
   const [amount, setAmount] = useState('')
   const [memo, setMemo] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({ source: '', destination: '', amount: '' })
-  const [success, setSuccess] = useState<Transfer | null>(null)
+  const intent = useTransferIntent(() => {
+    setAmount('')
+    setMemo('')
+    onCompleted()
+  })
   const sourceAccount = accounts.find((account) => account.id === sourceId)
   const destinations = buildDestinations(accounts, beneficiaries, sourceId, model)
   const destinationValid = destinations.some((destination) => destination.id === destinationId)
@@ -122,8 +124,9 @@ function TransferFormPanel({ accounts, beneficiaries, isCustomer, onCompleted }:
   const hasNoDestination = accounts.length < 2 && beneficiaries.length === 0
   const canTransfer = isCustomer && !hasNoDestination
 
-  async function submitTransfer(event: FormEvent<HTMLFormElement>): Promise<void> {
+  function submitTransfer(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
+    if (intent.state.kind === 'confirming' || intent.state.kind === 'awaiting') return
     const amountMinor = parseMoneyToMinor(amount, model.locale)
     const nextFieldErrors = { source: '', destination: '', amount: '' }
     if (!sourceAccount || sourceAccount.status !== 'ACTIVE') {
@@ -143,8 +146,7 @@ function TransferFormPanel({ accounts, beneficiaries, isCustomer, onCompleted }:
 
     if (amountMinor === null || Object.values(nextFieldErrors).some(Boolean)) {
       setFieldErrors(nextFieldErrors)
-      setError('')
-      setSuccess(null)
+      intent.revise()
       const firstInvalidField = nextFieldErrors.source
         ? 'transfer-source'
         : nextFieldErrors.destination
@@ -155,28 +157,7 @@ function TransferFormPanel({ accounts, beneficiaries, isCustomer, onCompleted }:
     }
 
     setFieldErrors({ source: '', destination: '', amount: '' })
-    setBusy(true)
-    setError('')
-    setSuccess(null)
-    try {
-      const transfer = await api.createTransfer(
-        {
-          sourceAccountId: sourceId,
-          destinationAccountId: destinationId,
-          amountMinor,
-          memo: memo.trim(),
-        },
-        crypto.randomUUID(),
-      )
-      setSuccess(transfer)
-      setAmount('')
-      setMemo('')
-      onCompleted()
-    } catch (requestError) {
-      setError(errorMessage(model, t, requestError))
-    } finally {
-      setBusy(false)
-    }
+    intent.confirm({ sourceAccountId: sourceId, destinationAccountId: destinationId, amountMinor, memo: memo.trim() })
   }
 
   return (
@@ -190,28 +171,30 @@ function TransferFormPanel({ accounts, beneficiaries, isCustomer, onCompleted }:
       destinationId={destinationId}
       amount={amount}
       memo={memo}
-      busy={busy}
-      error={error}
       fieldErrors={fieldErrors}
-      success={success}
+      state={intent.state}
+      onRetry={intent.retry}
       onSubmit={submitTransfer}
       onSourceChange={(value) => {
         setSourceId(value)
         setDestinationId('')
         setFieldErrors({ source: '', destination: '', amount: '' })
-        setError('')
+        intent.revise()
       }}
       onDestinationChange={(value) => {
         setDestinationId(value)
         setFieldErrors((current) => ({ ...current, destination: '' }))
-        setError('')
+        intent.revise()
       }}
       onAmountChange={(value) => {
         setAmount(value)
         setFieldErrors((current) => ({ ...current, amount: '' }))
-        setError('')
+        intent.revise()
       }}
-      onMemoChange={setMemo}
+      onMemoChange={(value) => {
+        setMemo(value)
+        intent.revise()
+      }}
     />
   )
 }
@@ -226,10 +209,9 @@ function TransferFormView({
   destinationId,
   amount,
   memo,
-  busy,
-  error,
   fieldErrors,
-  success,
+  state,
+  onRetry,
   onSubmit,
   onSourceChange,
   onDestinationChange,
@@ -237,6 +219,7 @@ function TransferFormView({
   onMemoChange,
 }: TransferFormViewProps) {
   const { model, t } = useContent()
+  const busy = state.kind === 'confirming'
 
   return (
     <section className="panel transfer-panel" aria-labelledby="transfer-form-title">
@@ -251,11 +234,12 @@ function TransferFormView({
       </div>
 
       {canTransfer ? (
-        <form className="transfer-form" noValidate onSubmit={(event) => void onSubmit(event)}>
+        <form className="transfer-form" noValidate onSubmit={onSubmit}>
           <label className="field-label" htmlFor="transfer-source">
             <span>{t('transfers.fromAccount')}</span>
             <select
               id="transfer-source"
+              disabled={busy}
               aria-describedby={fieldErrors.source ? 'transfer-source-error' : undefined}
               aria-invalid={Boolean(fieldErrors.source)}
               value={sourceId}
@@ -286,6 +270,7 @@ function TransferFormView({
             <span>{t('transfers.toAccount')}</span>
             <select
               id="transfer-destination"
+              disabled={busy}
               aria-describedby={fieldErrors.destination ? 'transfer-destination-error' : undefined}
               aria-invalid={Boolean(fieldErrors.destination)}
               value={destinationId}
@@ -313,6 +298,7 @@ function TransferFormView({
             <span className="input-with-suffix">
               <input
                 id="transfer-amount"
+                disabled={busy}
                 aria-describedby={
                   fieldErrors.amount ? 'transfer-amount-help transfer-amount-error' : 'transfer-amount-help'
                 }
@@ -342,6 +328,7 @@ function TransferFormView({
             </span>
             <input
               id="transfer-memo"
+              disabled={busy}
               type="text"
               maxLength={120}
               placeholder={t('transfers.memoPlaceholder')}
@@ -350,29 +337,7 @@ function TransferFormView({
             />
           </label>
 
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-          {success && (
-            <div className="transfer-success" role="status">
-              <span>
-                <Check size={16} />
-              </span>
-              <div>
-                <strong>{t('transfers.posted')}</strong>
-                <small>
-                  {formatMoney(success.amountMinor, success.currency, model.locale)} ·{' '}
-                  {dataStringFrom(model, 'accountNames', success.destinationAccountId)}
-                </small>
-              </div>
-            </div>
-          )}
-          <button type="submit" className="primary-button transfer-submit" disabled={busy || destinations.length === 0}>
-            {busy ? <RotateCw className="button-spin" size={16} /> : <ArrowLeftRight size={16} />}
-            {busy ? t('transfers.posting') : t('transfers.reviewAndSend')}
-          </button>
+          <TransferFeedback state={state} canReview={destinations.length > 0} onRetry={onRetry} />
         </form>
       ) : (
         <TransferAccessState isCustomer={isCustomer} />

@@ -135,6 +135,13 @@ sequenceDiagram
     UI-->>Customer: Confirmation and activity
 ```
 
+The transfer form keeps one in-memory key and a snapshot of the request from Review and send through
+each retry. The API generates fresh request and trace IDs for each attempt. A 15-second client timeout
+ends the wait for a reply. A lost or invalid reply leaves the same confirmed request available for
+retry. A posted result or business rejection ends that intent. Editing a field, leaving the transfer
+form, or signing out clears the local intent. The server's owner-scoped idempotency record outlives
+the browser form.
+
 #### Manage beneficiaries
 
 Precondition: an authenticated customer owns the session. The API lists that customer's beneficiaries and an allowlisted recipient directory, validates the selected destination and alias, and enforces ownership for add/remove operations. Operations and auditor users do not receive customer mutation rights. Duplicate or invalid destinations are rejected without changing account or ledger state.
