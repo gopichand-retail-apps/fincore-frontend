@@ -18,7 +18,7 @@ const test = base.extend<object, { customerState: Awaited<ReturnType<BrowserCont
     },
     { scope: 'worker' },
   ],
-  storageState: async ({ customerState }, useStorageState) => useStorageState(customerState),
+  storageState: async ({ customerState }, provide) => provide(customerState),
 })
 
 async function draftTransfer(page: Page, memo: string) {
@@ -75,4 +75,96 @@ test('retries a committed transfer after its response is lost with the original 
   ])
   expect(await balance(page, source)).toBe(sourceBefore - 100)
   expect(await balance(page, destination)).toBe(destinationBefore + 100)
+})
+
+test('checks a committed transfer without posting it again', async ({ page }) => {
+  await draftTransfer(page, 'Recover posted reference')
+  const attempts: string[] = []
+  let reference = ''
+  await page.route('**/api/v1/transfers', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    attempts.push(route.request().headers()['idempotency-key'])
+    const response = await route.fetch()
+    expect(response.ok()).toBe(true)
+    reference = (await response.json()).id
+    return route.abort()
+  })
+  await page.locator('.transfer-submit').press('Enter')
+  const check = page.getByRole('button', { name: 'Check transfer status' })
+  await check.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Transfer posted' })).toBeFocused()
+  await expect(page.locator('.transfer-success')).toContainText(reference)
+  expect(attempts).toHaveLength(1)
+})
+
+test('announces draft, in-flight and rejected states and keeps the rejected fields editable', async ({ page }) => {
+  await draftTransfer(page, 'Rejected draft')
+  await expect(page.getByRole('heading', { name: 'Transfer details' })).toBeVisible()
+  let releaseReply!: () => void
+  const waitForReview = new Promise<void>((resolve) => {
+    releaseReply = resolve
+  })
+  await page.route('**/api/v1/transfers', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    await waitForReview
+    return route.fulfill({
+      status: 409,
+      headers: { 'Access-Control-Allow-Origin': 'http://127.0.0.1:5503', 'Access-Control-Allow-Credentials': 'true' },
+      json: { error: { code: 'INSUFFICIENT_FUNDS', message: 'Synthetic rejection' } },
+    })
+  })
+  await page.locator('.transfer-submit').press('Enter')
+  try {
+    await expect(page.getByText('Posting transfer…', { exact: true })).toBeVisible()
+    await expect(page.locator('#transfer-amount')).toBeDisabled()
+  } finally {
+    releaseReply()
+  }
+  await expect(page.getByRole('heading', { name: 'Transfer rejected' })).toBeFocused()
+  await expect(page.locator('#transfer-amount')).toHaveValue('1.00')
+  await expect(page.locator('#transfer-memo')).toHaveValue('Rejected draft')
+  await expect(page.locator('#transfer-amount')).toBeEditable()
+})
+
+test('recovers content and an unknown transfer with the keyboard across viewport widths', async ({ page }) => {
+  let contentUnavailable = true
+  await page.route('**/fincore-model.json', (route) =>
+    contentUnavailable ? route.fulfill({ status: 500, body: 'Unavailable' }) : route.continue(),
+  )
+  await draftTransfer(page, 'Keep this draft')
+  await expect(page.getByText('Using bundled content.')).toBeVisible()
+  contentUnavailable = false
+  await page.getByRole('button', { name: 'Retry', exact: true }).press('Enter')
+  await expect(page.getByText('Using bundled content.')).toHaveCount(0)
+  await expect(page.locator('#transfer-memo')).toHaveValue('Keep this draft')
+
+  const keys: string[] = []
+  await page.route('**/api/v1/transfers', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    keys.push(route.request().headers()['idempotency-key'])
+    if (keys.length > 1) return route.continue()
+    return route.fulfill({
+      status: 503,
+      headers: { 'Access-Control-Allow-Origin': 'http://127.0.0.1:5503', 'Access-Control-Allow-Credentials': 'true' },
+      json: { error: { code: 'INTERNAL_ERROR', message: 'Synthetic unavailable' } },
+    })
+  })
+  const check = page.getByRole('button', { name: 'Check transfer status' })
+  await page.route('**/api/v1/transfers/by-key/*', (route) => route.abort(), { times: 1 })
+  await page.locator('.transfer-submit').press('Enter')
+  await check.press('Enter')
+  await expect(page.getByRole('button', { name: 'Retry with the same request' })).toBeFocused()
+  await check.press('Enter')
+  const send = page.getByRole('button', { name: 'Send again' })
+  await expect(send).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'Transfer status unknown' })).toBeVisible()
+  await expect(page.locator('#transfer-memo')).toHaveValue('Keep this draft')
+  expect(keys).toHaveLength(1)
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.locator('html').evaluate((root) => root.scrollWidth), `width ${width}`).toBeLessThanOrEqual(width)
+  }
+  await send.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Transfer posted' })).toBeFocused()
+  expect(keys).toEqual([keys[0], keys[0]])
 })

@@ -1,18 +1,49 @@
 import { z } from 'zod'
 
+declare const __FINCORE_CONTENT_MODEL__: typeof import('../public/fincore-model.json')
+
+const placeholders = /\{\{([A-Za-z0-9_]+)\}\}/g
+const requiredMessages = Object.entries(__FINCORE_CONTENT_MODEL__.messages)
+const requiredData = Object.keys(__FINCORE_CONTENT_MODEL__.data)
+
+function placeholderSignature(message: string): string {
+  return (message.match(placeholders) ?? []).sort().join()
+}
+
 export const contentModelSchema = z
   .object({
     version: z.literal(1),
     appId: z.string().min(1),
     locale: z.string().min(2),
-    messages: z.record(z.string(), z.string()),
-    data: z.record(z.string(), z.unknown()),
+    messages: z.record(z.string(), z.string()).refine((messages) =>
+      requiredMessages.every(([key, source]) => {
+        const value = messages[key]
+        return (
+          typeof value === 'string' &&
+          value.trim() !== '' &&
+          placeholderSignature(value) === placeholderSignature(source)
+        )
+      }),
+    ),
+    data: z.record(z.string(), z.unknown()).refine((data) => requiredData.every((key) => Object.hasOwn(data, key))),
   })
   .strict()
 
 export type ContentModel = z.infer<typeof contentModelSchema>
 export type MessageValues = Record<string, string | number>
 export type Translate = (key: string, values?: MessageValues) => string
+
+export const bundledContentModel = contentModelSchema.parse(__FINCORE_CONTENT_MODEL__)
+
+export function translateMessage(model: ContentModel, key: string, values: MessageValues): string {
+  const template = model.messages[key]
+  if (template === undefined) throw new Error(`CONTENT_KEY_MISSING:${key}`)
+  return template.replace(placeholders, (_match, name: string) => {
+    const replacement = values[name]
+    if (replacement === undefined) throw new Error(`CONTENT_VALUE_MISSING:${name}`)
+    return String(replacement)
+  })
+}
 
 export function dataString(model: ContentModel, key: string): string {
   const value = model.data[key]

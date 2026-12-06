@@ -98,6 +98,7 @@ const successfulResponses: Record<string, () => Response> = {
   'GET /api/v1/accounts': () => jsonResponse({ accounts: [account] }),
   'GET /api/v1/accounts/account-avery-checking/transactions': () => jsonResponse([ledgerEntry]),
   'GET /api/v1/transfers': () => jsonResponse({ transfers: [transfer] }),
+  'GET /api/v1/transfers/by-key/stable%3Atransfer-key': () => jsonResponse(transfer),
   'POST /api/v1/transfers': () => jsonResponse(transfer),
   'GET /api/v1/beneficiaries/directory': () =>
     jsonResponse({
@@ -165,6 +166,7 @@ describe('typed API client', () => {
     expect((await api.accounts()).accounts[0]?.ownerDisplayName).toBeNull()
     expect(await api.transactions(account.id)).toEqual([ledgerEntry])
     expect((await api.transfers()).transfers).toEqual([transfer])
+    expect(await api.transferByKey('stable:transfer-key')).toEqual(transfer)
     expect(
       await api.createTransfer(
         {

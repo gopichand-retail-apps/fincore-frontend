@@ -225,6 +225,8 @@ export const api = {
   transactions: (accountId: string) =>
     request(`/api/v1/accounts/${encodeURIComponent(accountId)}/transactions?limit=50`, z.array(ledgerEntrySchema)),
   transfers: () => request('/api/v1/transfers', transferEnvelopeSchema),
+  transferByKey: (key: string, signal?: AbortSignal) =>
+    request(`/api/v1/transfers/by-key/${encodeURIComponent(key)}`, transferSchema, { cache: 'no-store', signal }),
   createTransfer: (
     body: {
       sourceAccountId: string

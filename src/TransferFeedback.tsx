@@ -9,36 +9,44 @@ interface TransferFeedbackProps {
   state: TransferState
   canReview: boolean
   onRetry: () => void
+  onCheck: () => void
 }
 
-export function TransferFeedback({ state, canReview, onRetry }: TransferFeedbackProps) {
+export function TransferFeedback({ state, canReview, onRetry, onCheck }: TransferFeedbackProps) {
   const { model, t } = useContent()
   const heading = useRef<HTMLHeadingElement>(null)
   const retry = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    if (state.kind === 'awaiting') retry.current?.focus()
+    if (state.kind === 'awaiting' || state.kind === 'unknown') retry.current?.focus()
     if (state.kind === 'posted' || state.kind === 'rejected') heading.current?.focus()
   }, [state.kind])
 
-  if (state.kind === 'awaiting') {
+  if (state.kind === 'awaiting' || state.kind === 'unknown') {
+    const unknown = state.kind === 'unknown'
     return (
       <>
-        <div className="form-error" role="alert">
-          <h4>{t('transfers.awaiting')}</h4>
-          <p>{errorMessage(model, t, state.error)}</p>
+        <div className="form-error transfer-outcome" role="alert">
+          <h4>{t(unknown ? 'transfers.unknown' : 'transfers.awaiting')}</h4>
+          <p>{unknown ? t('transfers.unknownHelp') : errorMessage(model, t, state.error)}</p>
         </div>
-        <button type="button" ref={retry} className="primary-button transfer-submit" onClick={onRetry}>
-          <RotateCw size={16} /> {t('transfers.retrySame')}
-        </button>
+        <div className="transfer-recovery-actions">
+          <button type="button" ref={retry} className="primary-button transfer-submit" onClick={onRetry}>
+            <RotateCw size={16} /> {t(unknown ? 'transfers.sendAgain' : 'transfers.retrySame')}
+          </button>
+          <button type="button" className="text-button" onClick={onCheck}>
+            {t('transfers.checkStatus')}
+          </button>
+        </div>
       </>
     )
   }
 
-  if (state.kind === 'confirming') {
+  if (state.kind === 'confirming' || state.kind === 'checking') {
     return (
-      <p className="primary-button" role="status">
-        <RotateCw className="button-spin" size={16} /> {t('transfers.posting')}
+      <p className="refresh-note" role="status">
+        <RotateCw className="button-spin" size={16} />
+        {t(state.kind === 'checking' ? 'transfers.checking' : 'transfers.posting')}
       </p>
     )
   }
@@ -46,7 +54,7 @@ export function TransferFeedback({ state, canReview, onRetry }: TransferFeedback
   return (
     <>
       {state.kind === 'rejected' && (
-        <div className="form-error" role="alert">
+        <div className="form-error transfer-outcome" role="alert">
           <h4 ref={heading} tabIndex={-1}>
             {t('transfers.rejected')}
           </h4>

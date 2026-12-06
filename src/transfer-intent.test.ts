@@ -17,6 +17,16 @@ const posted: Transfer = {
   duplicate: true,
 }
 
+function deferredTransfer() {
+  let resolve!: (transfer: Transfer) => void
+  let reject!: (failure: unknown) => void
+  const promise = new Promise<Transfer>((onResolve, onReject) => {
+    resolve = onResolve
+    reject = onReject
+  })
+  return { promise, resolve, reject }
+}
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -47,7 +57,7 @@ describe('confirmed transfer intent', () => {
 
   it('uses a fresh key after edit or business rejection and aborts late work on unmount', async () => {
     const onPosted = vi.fn()
-    const finalResponse = Promise.withResolvers<Transfer>()
+    const finalResponse = deferredTransfer()
     const send = vi
       .spyOn(api, 'createTransfer')
       .mockRejectedValueOnce(new ApiFailure('Network error', 'API_UNAVAILABLE', 0))
@@ -75,7 +85,7 @@ describe('confirmed transfer intent', () => {
 
   it('blocks edits during submission and ignores a failed response after leaving the form', async () => {
     const onPosted = vi.fn()
-    const response = Promise.withResolvers<Transfer>()
+    const response = deferredTransfer()
     const send = vi.spyOn(api, 'createTransfer').mockReturnValue(response.promise)
     const { result, unmount } = renderHook(() => useTransferIntent(onPosted))
     act(() => {
@@ -88,5 +98,48 @@ describe('confirmed transfer intent', () => {
     unmount()
     await act(async () => response.reject(new Error('Late reply')))
     expect(onPosted).not.toHaveBeenCalled()
+  })
+
+  it('checks the original key, distinguishes missing and unreachable status, and recovers without a second POST', async () => {
+    const send = vi.spyOn(api, 'createTransfer').mockRejectedValue(new ApiFailure('Network', 'API_UNAVAILABLE', 0))
+    const check = vi
+      .spyOn(api, 'transferByKey')
+      .mockRejectedValueOnce(new ApiFailure('Network', 'API_UNAVAILABLE', 0))
+      .mockRejectedValueOnce(new ApiFailure('Missing transfer', 'TRANSFER_NOT_FOUND', 404))
+      .mockResolvedValueOnce({ ...posted, duplicate: false })
+    const onPosted = vi.fn()
+    const { result } = renderHook(() => useTransferIntent(onPosted))
+
+    act(() => result.current.check())
+    act(() => result.current.confirm(draft))
+    await waitFor(() => expect(result.current.state.kind).toBe('awaiting'))
+    act(() => result.current.check())
+    expect(result.current.state.kind).toBe('checking')
+    await waitFor(() => expect(result.current.state.kind).toBe('awaiting'))
+    act(() => result.current.check())
+    await waitFor(() => expect(result.current.state.kind).toBe('unknown'))
+    act(() => result.current.check())
+    await waitFor(() => expect(result.current.state.kind).toBe('posted'))
+
+    expect(check.mock.calls.map(([key]) => key)).toEqual(Array(3).fill(send.mock.calls[0][1]))
+    expect(send).toHaveBeenCalledOnce()
+    expect(onPosted).toHaveBeenCalledOnce()
+  })
+
+  it('resends the original confirmed request after a missing lookup', async () => {
+    const send = vi
+      .spyOn(api, 'createTransfer')
+      .mockRejectedValueOnce(new ApiFailure('Unavailable', 'INTERNAL_ERROR', 503))
+      .mockResolvedValueOnce(posted)
+    vi.spyOn(api, 'transferByKey').mockRejectedValue(new ApiFailure('Missing', 'TRANSFER_NOT_FOUND', 404))
+    const { result } = renderHook(() => useTransferIntent(vi.fn()))
+
+    act(() => result.current.confirm(draft))
+    await waitFor(() => expect(result.current.state.kind).toBe('awaiting'))
+    act(() => result.current.check())
+    await waitFor(() => expect(result.current.state.kind).toBe('unknown'))
+    act(() => result.current.retry())
+    await waitFor(() => expect(result.current.state.kind).toBe('posted'))
+    expect(send.mock.calls[1].slice(0, 2)).toEqual(send.mock.calls[0].slice(0, 2))
   })
 })

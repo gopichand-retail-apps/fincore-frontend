@@ -142,6 +142,29 @@ retry. A posted result or business rejection ends that intent. Editing a field, 
 form, or signing out clears the local intent. The server's owner-scoped idempotency record outlives
 the browser form.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> Confirming: Review and send
+    Confirming --> Posted: Server confirms with reference
+    Confirming --> Rejected: Business rejection
+    Confirming --> Awaiting: Reply is lost or uncertain
+    Awaiting --> Checking: Check transfer status
+    Checking --> Posted: Owner lookup finds transfer
+    Checking --> Unknown: No posted transfer for this key
+    Checking --> Awaiting: Lookup fails
+    Unknown --> Confirming: Send again with the same key
+    Awaiting --> Confirming: Retry with the same request
+    Awaiting --> Draft: Edit a field
+    Unknown --> Draft: Edit a field
+    Rejected --> Draft: Edit a field
+    Posted --> Draft: Begin another transfer
+```
+
+The status lookup is a GET to `/api/v1/transfers/by-key/{key}`. A 404 is a snapshot of the owner's
+posted records. It may arrive before the original POST commits. The draft survives both failed and
+missing lookups. Focus moves to the retry action or the posted/rejected heading.
+
 #### Manage beneficiaries
 
 Precondition: an authenticated customer owns the session. The API lists that customer's beneficiaries and an allowlisted recipient directory, validates the selected destination and alias, and enforces ownership for add/remove operations. Operations and auditor users do not receive customer mutation rights. Duplicate or invalid destinations are rejected without changing account or ledger state.
@@ -185,13 +208,18 @@ All business endpoints are under `/api/v1`; `/health` is public and reports proc
 
 ## 8. Security, privacy, and egress
 
-Current release limitation: **No bank connection or real funds. Model-failure recovery, a role-error translation, real identity, hosted database recovery, and deployment remain open.**
+Current release limitation: **No bank connection or real funds. A role-error translation, real identity, hosted database recovery, and deployment remain open.**
 
 Only the local simulator controls in the current source are implemented. CORS, a role label, and mode selection do not provide a new production identity boundary.
 
 Keep private credentials out of public models, browser bundles, logs, URLs, and source archives. No additional runtime network destination or external service is configured. Keep logs limited to the source-defined request/trace and safe aggregate fields. Backups, retention, deletion, and real-user ownership need explicit product/operations decisions before external exposure.
 
 ## 9. Design, accessibility, and platform adapters
+
+Vite embeds the public model at build time. The provider validates both copies against the same
+schema, including required message keys and named placeholders. A failed no-store fetch leaves the
+bundled model available with a polite Retry banner. A successful retry swaps the presentation model
+and document metadata while the signed-in app and draft stay mounted.
 
 The existing product styling is authored in [src/App.css](../src/App.css), [src/content-model.css](../src/content-model.css), [src/index.css](../src/index.css). Preserve its tokens, layout density, fonts/assets, breakpoints, and component states. User-facing strings/locale rules follow the active validated model. WCAG 2.2 AA is a target, not a verified conformance claim: keyboard/focus/dialog behavior, zoom/reflow, contrast, reduced motion, and screen readers require their applicable checks. No redesign or new visual measurements were performed here. Native/mobile packaging and device adapters are **not implemented by this web repository**.
 
@@ -234,7 +262,7 @@ The two Git repositories remain separate. Each owns one maintained README and th
 | Capability                      | Acceptance                                                        | Owner/path                          | Current status                                                | Evidence                               | Risk                                                                                                                                                     |
 | ------------------------------- | ----------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Repository-local architecture   | Guide available in this checkout and linked from README           | docs/architecture.md; README.md     | Documented and validated                                      | File, link, and diagram checks         | Keep documentation consistent with source changes                                                                                                        |
-| UI composition and API boundary | Preserve existing workflows and failure states                    | src/AccountsPage.tsx and source map | Implemented; application verification limits are listed below | Current source and existing app design | No bank connection or real funds. Model-failure recovery, a role-error translation, real identity, hosted database recovery, and deployment remain open. |
+| UI composition and API boundary | Preserve existing workflows and failure states                    | src/AccountsPage.tsx and source map | Implemented; application verification limits are listed below | Current source and existing app design | No bank connection or real funds. A role-error translation, real identity, hosted database recovery, and deployment remain open. |
 | Public deployment               | Verified identity, data durability, recovery, and hosted behavior | Existing deployment/API boundaries  | Needs separate hardening/verification                         | No new hosted evidence                 | Local checks do not establish production readiness                                                                                                       |
 
 ## 13. Dated verification and limitations
@@ -244,7 +272,7 @@ Last documentation review: **2026-11-09**. The checks below distinguish document
 - Repository-local guide, README link, source-path references, section/contents anchors, and Mermaid syntax: passed documentation validation.
 - New application tests/builds, coverage, dependency audits, browser/device accessibility/performance, hosted CI, and Vercel deployment: **not rerun for the documentation updates**.
 - Frontend production builds passed on 2026-11-09 with Node 24.15.0. Build success does not establish that all application quality gates pass.
-- Outstanding baseline limit: No bank connection or real funds. Model-failure recovery, a role-error translation, real identity, hosted database recovery, and deployment remain open.
+- Outstanding baseline limit: No bank connection or real funds. A role-error translation, real identity, hosted database recovery, and deployment remain open.
 
 The baseline results below record earlier validation. Re-run the listed commands against the current revision before release.
 

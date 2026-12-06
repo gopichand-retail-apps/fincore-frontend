@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitest/config'
+import { fincoreContentDefine } from './vite.config.ts'
 
 export default defineConfig({
+  define: fincoreContentDefine,
   test: {
     include: ['src/**/*.test.{ts,tsx}'],
     coverage: {

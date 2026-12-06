@@ -26,7 +26,7 @@ function App() {
   const isMock = IS_MOCK
   const [user, setUser] = useState<DemoUser | null>(null)
   const [sessionLoading, setSessionLoading] = useState(true)
-  const [sessionError, setSessionError] = useState('')
+  const [sessionError, setSessionError] = useState<unknown>(null)
   const [view, setView] = useState<ViewId>('overview')
   const [refreshVersion, setRefreshVersion] = useState(0)
   const [workspaceLoaded, setWorkspaceLoaded] = useState(false)
@@ -50,7 +50,7 @@ function App() {
       })
       .catch((error: unknown) => {
         if (active && (!(error instanceof ApiFailure) || error.status !== 401)) {
-          setSessionError(errorMessage(model, t, error))
+          setSessionError(error)
         }
       })
       .finally(() => {
@@ -60,7 +60,7 @@ function App() {
     return () => {
       active = false
     }
-  }, [model, t])
+  }, [])
 
   useEffect(() => {
     if (!user) return
@@ -110,7 +110,7 @@ function App() {
       setAccounts([])
       setTransfers([])
       setBeneficiaries([])
-      setSessionError('')
+      setSessionError(null)
     } catch (error) {
       setWorkspaceError(errorMessage(model, t, error))
     }
@@ -129,10 +129,10 @@ function App() {
     return (
       <SignInPage
         isMock={isMock}
-        initialError={sessionError}
+        initialError={sessionError ? errorMessage(model, t, sessionError) : ''}
         onSignedIn={(nextUser) => {
           setUser(nextUser)
-          setSessionError('')
+          setSessionError(null)
           setWorkspaceLoading(true)
           setWorkspaceLoaded(false)
           setWorkspaceError('')

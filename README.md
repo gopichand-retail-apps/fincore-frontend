@@ -75,7 +75,9 @@ verification step.
 
 ## Transfer confirmation
 
-Review and send confirms the current draft. A failed connection, timeout, or server error leaves the draft and its request key available under **Awaiting confirmation**. **Retry with the same request** sends the same instruction. The posted result shows the server's transfer reference, including when the first response was lost.
+Review and send confirms the current draft. A failed connection, timeout, or server error leaves the draft and its request key available under **Awaiting confirmation**. **Check transfer status** looks up the reference without sending the transfer again. If the API has no posted record yet, **Send again** uses the original key. **Retry with the same request** also preserves that key.
+
+If the public content model is unavailable or fails validation, FinCore opens with the bundled copy of `public/fincore-model.json`. Select **Retry** in the banner to load fresh copy while keeping the open draft.
 
 ## Demo boundary
 

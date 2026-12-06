@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ContentProvider } from './content'
 import { useContent } from './content-context'
@@ -90,7 +90,7 @@ describe('FinCore content model', () => {
   })
 
   it.each([
-    ['an unsuccessful response', new Response('unavailable', { status: 503 })],
+    ['an unsuccessful response', new Response('unavailable', { status: 500 })],
     ['an unreadable response body', new Response('not-json', { status: 200 })],
     ['an invalid schema', new Response(JSON.stringify({ ...fincoreModel, unknown: true }), { status: 200 })],
     [
@@ -107,7 +107,8 @@ describe('FinCore content model', () => {
         { status: 200 },
       ),
     ],
-  ])('fails closed on %s', async (_label, response) => {
+    ['missing messages', new Response(JSON.stringify({ ...fincoreModel, messages: {} }), { status: 200 })],
+  ])('uses the bundle on %s', async (_label, response) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
 
     render(
@@ -116,12 +117,18 @@ describe('FinCore content model', () => {
       </ContentProvider>,
     )
 
-    expect(await screen.findByRole('alert')).toBeTruthy()
-    expect(screen.queryByText(fincoreModel.messages['brand.name'])).toBeNull()
+    expect(await screen.findByText('Using bundled content.')).toBeTruthy()
+    expect(screen.getByText(fincoreModel.messages['brand.name'])).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
   })
 
-  it('shows a loading failure when the model endpoint is unreachable', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network details')))
+  it('renders bundled content on a network failure and replaces it after Retry', async () => {
+    const fresh = { ...fincoreModel, messages: { ...fincoreModel.messages, 'brand.name': 'Fresh FinCore' } }
+    const fetchModel = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('network details'))
+      .mockResolvedValueOnce(new Response(JSON.stringify(fresh)))
+    vi.stubGlobal('fetch', fetchModel)
 
     render(
       <ContentProvider appId="fincore" modelUrl="/fincore-model.json">
@@ -129,8 +136,13 @@ describe('FinCore content model', () => {
       </ContentProvider>,
     )
 
-    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(await screen.findByText('Using bundled content.')).toBeTruthy()
+    expect(screen.getByText(fincoreModel.messages['brand.name'])).toBeTruthy()
     expect(screen.queryByText('network details')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Fresh FinCore')).toBeTruthy()
+    expect(screen.queryByText('Using bundled content.')).toBeNull()
+    expect(fetchModel.mock.calls.map(([, init]) => init.cache)).toEqual(['no-store', 'no-store'])
   })
 
   it('aborts an in-flight model request when the provider unmounts', async () => {

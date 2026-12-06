@@ -47,7 +47,9 @@ interface TransferFormViewProps {
   memo: string
   fieldErrors: TransferFieldErrors
   state: TransferState
+  busy: boolean
   onRetry: () => void
+  onCheck: () => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   onSourceChange: (value: string) => void
   onDestinationChange: (value: string) => void
@@ -126,7 +128,7 @@ function TransferFormPanel({ accounts, beneficiaries, isCustomer, onCompleted }:
 
   function submitTransfer(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
-    if (intent.state.kind === 'confirming' || intent.state.kind === 'awaiting') return
+    if (intent.busy || intent.state.kind === 'awaiting' || intent.state.kind === 'unknown') return
     const amountMinor = parseMoneyToMinor(amount, model.locale)
     const nextFieldErrors = { source: '', destination: '', amount: '' }
     if (!sourceAccount || sourceAccount.status !== 'ACTIVE') {
@@ -173,7 +175,9 @@ function TransferFormPanel({ accounts, beneficiaries, isCustomer, onCompleted }:
       memo={memo}
       fieldErrors={fieldErrors}
       state={intent.state}
+      busy={intent.busy}
       onRetry={intent.retry}
+      onCheck={intent.check}
       onSubmit={submitTransfer}
       onSourceChange={(value) => {
         setSourceId(value)
@@ -211,7 +215,9 @@ function TransferFormView({
   memo,
   fieldErrors,
   state,
+  busy,
   onRetry,
+  onCheck,
   onSubmit,
   onSourceChange,
   onDestinationChange,
@@ -219,7 +225,6 @@ function TransferFormView({
   onMemoChange,
 }: TransferFormViewProps) {
   const { model, t } = useContent()
-  const busy = state.kind === 'confirming'
 
   return (
     <section className="panel transfer-panel" aria-labelledby="transfer-form-title">
@@ -337,7 +342,7 @@ function TransferFormView({
             />
           </label>
 
-          <TransferFeedback state={state} canReview={destinations.length > 0} onRetry={onRetry} />
+          <TransferFeedback state={state} canReview={destinations.length > 0} onRetry={onRetry} onCheck={onCheck} />
         </form>
       ) : (
         <TransferAccessState isCustomer={isCustomer} />
