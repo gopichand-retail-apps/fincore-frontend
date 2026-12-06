@@ -44,7 +44,7 @@ application modules; only test files are omitted. Coverage is written to the ter
 The API client, API-mode configuration, and formatting modules each have per-file 95% floors in all
 four categories. No production module is excluded.
 
-The latest measurement (2026-11-01) passed 48 tests across 8 files: **95.50% statements, 90.17%
+The 2026-11-01 baseline passed 48 tests across 8 files with **95.50% statements, 90.17%
 branches, 94.05% functions, and 96.83% lines**. The aggregate and critical-file gates pass, but
 not every module individually reaches 90% in every category. Remaining per-file gaps include
 `App.tsx` branches (85.71%), `AppShell.tsx` branches (70%), `DashboardPage.tsx` statements,
