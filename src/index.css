@@ -1,7 +1,7 @@
 :root {
   font-family: 'Roboto Variable', Roboto, 'Segoe UI', sans-serif;
-  color: #1b312f;
-  background: #f1f5f2;
+  color: #172240;
+  background: #f2f4fc;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -9,20 +9,20 @@
   font-optical-sizing: auto;
   font-weight: 400;
 
-  --ink: #1b312f;
-  --muted: #647a76;
-  --faint: #899b96;
-  --forest: #173f3b;
-  --forest-deep: #102e2d;
-  --forest-light: #285d56;
-  --mint: #dcefe5;
-  --citrus: #d7ec75;
+  --ink: #172240;
+  --muted: #526281;
+  --faint: #63708c;
+  --forest: #202954;
+  --forest-deep: #121938;
+  --forest-light: #3d4783;
+  --mint: #e7ebff;
+  --citrus: #bbc7ff;
   --coral: #df795f;
   --blue: #6d9cab;
   --gold: #c39c52;
   --line: #dce7e1;
   --surface: #ffffff;
-  --canvas: #f1f5f2;
+  --canvas: #f2f4fc;
   --soft-green: #eaf3ec;
   --shadow: 0 12px 30px rgba(24, 57, 48, 0.07);
 }
