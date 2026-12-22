@@ -98,6 +98,7 @@ const successfulResponses: Record<string, () => Response> = {
   'GET /api/v1/accounts': () => jsonResponse({ accounts: [account] }),
   'GET /api/v1/accounts/account-avery-checking/transactions': () => jsonResponse([ledgerEntry]),
   'GET /api/v1/transfers': () => jsonResponse({ transfers: [transfer] }),
+  'GET /api/v1/transfers/by-key/stable%3Atransfer-key': () => jsonResponse(transfer),
   'POST /api/v1/transfers': () => jsonResponse(transfer),
   'GET /api/v1/beneficiaries/directory': () =>
     jsonResponse({
@@ -165,6 +166,7 @@ describe('typed API client', () => {
     expect((await api.accounts()).accounts[0]?.ownerDisplayName).toBeNull()
     expect(await api.transactions(account.id)).toEqual([ledgerEntry])
     expect((await api.transfers()).transfers).toEqual([transfer])
+    expect(await api.transferByKey('stable:transfer-key')).toEqual(transfer)
     expect(
       await api.createTransfer(
         {
@@ -202,6 +204,13 @@ describe('typed API client', () => {
       code: 'INVALID_RESPONSE',
       status: 200,
     })
+  })
+
+  it('decodes the demo login rate limit without treating the request as a successful session', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ token: 'csrf-token', headerName: 'X-CSRF-TOKEN' }))
+      .mockResolvedValueOnce(jsonResponse({ code: 'RATE_LIMITED' }, 429))
+    await expect(api.login('customer-riley')).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 })
   })
 
   it('uses server error codes when valid and a safe fallback for malformed errors and responses', async () => {

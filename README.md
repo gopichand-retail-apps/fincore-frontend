@@ -44,13 +44,13 @@ application modules; only test files are omitted. Coverage is written to the ter
 The API client, API-mode configuration, and formatting modules each have per-file 95% floors in all
 four categories. No production module is excluded.
 
-The latest measurement (2026-11-01) passed 48 tests across 8 files: **95.50% statements, 90.17%
-branches, 94.05% functions, and 96.83% lines**. The aggregate and critical-file gates pass, but
-not every module individually reaches 90% in every category. Remaining per-file gaps include
-`App.tsx` branches (85.71%), `AppShell.tsx` branches (70%), `DashboardPage.tsx` statements,
-functions, and lines (75%/60%/80%), `InsightsPage.tsx` branches/functions (80%/85.71%),
-`SignInPage.tsx` branches (76.66%), `StatementsPage.tsx` branches (86.36%), and `content.tsx`
-statements, branches, and functions (88.09%/86.2%/88.88%).
+The 2026-12-06 Round D suite passed 62 tests across 10 files with **96.61% statements, 92.62%
+branches, 95.67% functions, and 98.01% lines** after splitting `TransfersPage.tsx` into
+`TransfersPage.tsx`, `TransferFormPanel.tsx`, `TransferFormView.tsx`, `TransferHistory.tsx`, and
+`TransferFeedback.tsx` (100% across all four coverage metrics for those transfer modules). The
+aggregate and critical-file gates pass; other pages outside transfers keep their existing per-file
+gaps (`App.tsx`, `AppShell.tsx`, `DashboardPage.tsx`, `InsightsPage.tsx`, `SignInPage.tsx`, and
+`StatementsPage.tsx`).
 
 ```sh
 npm test
@@ -59,21 +59,30 @@ npm run format:check
 npm run lint
 npm run typecheck
 npm run build
-npm audit --omit=dev
+npm audit
 FINCORE_E2E_MODE=true npm run test:e2e
 FINCORE_E2E_MODE=false npm run test:e2e
 ```
 
-The `Quality` GitHub Actions workflow runs the locked install, formatting, lint, threshold-gated
-test/coverage, dependency audit, and production build on pushes and pull requests. The build
-includes the TypeScript typecheck. The committed Playwright `data-mode.spec.ts` checks backend
-profile loading and an API-backed transfer in both mode configurations using an in-memory H2
-database; the latest local run passed 1/1 in each mode. The broader role, denial, beneficiary, and
-statement-export E2E matrix remains incomplete. The current frontend CI workflow does not run
-Playwright because it does not check out the separate backend repository; E2E is currently a local
-verification step.
+The `Quality` GitHub Actions workflow runs the locked install (using `.nvmrc` Node `24.15.0`),
+formatting, lint, threshold-gated test/coverage, `npm audit`, and production build on pushes and
+pull requests. The build includes the TypeScript typecheck. The committed Playwright suites
+(`e2e/data-mode.spec.ts` and `e2e/transfer-recovery.spec.ts`) check backend profile loading,
+API-backed transfers, and recovery flows in both mode configurations using an in-memory H2
+database (5 passed in each mode). The broader role, denial, beneficiary, and statement-export E2E
+matrix runs through the workspace acceptance suite (`scripts/fincore.acceptance.config.mjs`). The
+standalone frontend CI workflow does not check out the separate backend repository; E2E remains a
+local verification step.
+
+## Transfer confirmation
+
+Review and send confirms the current draft. A failed connection, timeout, or server error leaves the draft and its request key available under **Awaiting confirmation**. **Check transfer status** looks up the reference without sending the transfer again. If the API has no posted record yet, **Send again** uses the original key. **Retry with the same request** also preserves that key.
+
+If the public content model is unavailable or fails validation, FinCore opens with the bundled copy of `public/fincore-model.json`. Select **Retry** in the banner to load fresh copy while keeping the open draft.
 
 ## Demo boundary
+
+If the demo sign-in limit is reached, FinCore shows when to try again and keeps the selected profile.
 
 Choose a synthetic customer, operations, or auditor profile. The client uses same-origin sessions, CSRF, request IDs, and trace IDs. It does not use external fonts, remote images, analytics, real account registration, banking credentials, or payment providers. No funds move.
 This portfolio prototype is not a bank or a production financial service. Local safeguards do not establish legal, privacy, security, or regulatory compliance and cannot guarantee avoidance of fines. Do not expose it publicly or use real financial or personal data without qualified, jurisdiction-specific review.
@@ -111,4 +120,4 @@ Production Vite assets do not contain the development proxy; requests use the co
 
 The configuration adds noindex, frame/content-type/referrer/permission protections and no-store for the active UI model. Headers and noindex do not provide access control. Keep preview deployment protection enabled and use synthetic data. Hosted routing, cookies, headers, and user workflows have **not** been verified; no deployment is performed.
 
-Known release gaps: No bank connection or real funds. Model-failure recovery, a role-error translation, real identity, hosted database recovery, and deployment remain open.
+Known release gaps: No bank connection or real funds. A role-error translation, real identity, hosted database recovery, and deployment remain open.

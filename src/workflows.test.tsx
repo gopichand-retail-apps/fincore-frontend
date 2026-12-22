@@ -15,7 +15,7 @@ import InsightsPage from './InsightsPage'
 import fincoreModel from '../public/fincore-model.json'
 import SignInPage from './SignInPage'
 import StatementsPage from './StatementsPage'
-import TransfersPage from './TransfersPage'
+import TransfersPage from './transfer-test-harness'
 import { formatMoney } from './format'
 
 const model = contentModelSchema.parse(fincoreModel)
@@ -299,6 +299,7 @@ describe('FinCore customer workflows', () => {
         memo: 'Savings transfer',
       },
       expect.any(String),
+      expect.any(AbortSignal),
     )
     await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(2))
 
@@ -434,6 +435,21 @@ describe('FinCore customer workflows', () => {
 
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(screen.getByRole('alert').textContent).toContain(translate('errors.requestFailed'))
+    expect(onSignedIn).not.toHaveBeenCalled()
+  })
+
+  it('explains the demo login limit and retains the selected profile', async () => {
+    vi.spyOn(api, 'demoProfiles').mockResolvedValue({ profiles })
+    const login = vi.spyOn(api, 'login').mockRejectedValue(new ApiFailure('Rate limited', 'RATE_LIMITED', 429))
+    const onSignedIn = vi.fn()
+    renderWithContent(<SignInPage isMock initialError="" onSignedIn={onSignedIn} />)
+    const profile = await screen.findByRole('button', { name: /Riley Morgan/ })
+    fireEvent.click(profile)
+    fireEvent.click(screen.getByRole('button', { name: translate('login.openProfile') }))
+
+    expect(await screen.findByText('Too many sign-in attempts. Wait a minute, then try again.')).toBeTruthy()
+    expect(profile.getAttribute('aria-pressed')).toBe('true')
+    expect(login).toHaveBeenCalledExactlyOnceWith('customer-riley')
     expect(onSignedIn).not.toHaveBeenCalled()
   })
 })

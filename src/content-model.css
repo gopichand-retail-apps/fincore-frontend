@@ -13,6 +13,23 @@
   animation: content-spin 800ms linear infinite;
 }
 
+.content-recovery {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  color: var(--ink);
+  background: var(--mint);
+}
+
+.content-recovery p {
+  margin: 0;
+}
+
 @keyframes content-spin {
   to {
     transform: rotate(360deg);

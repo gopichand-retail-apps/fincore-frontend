@@ -7,6 +7,7 @@ import DashboardPage from './DashboardPage'
 import InsightsPage from './InsightsPage'
 import SignInPage from './SignInPage'
 import StatementsPage from './StatementsPage'
+import { useTransferIntent } from './transfer-intent'
 import TransfersPage from './TransfersPage'
 import { IS_MOCK } from './config'
 import { useContent } from './content-context'
@@ -26,7 +27,7 @@ function App() {
   const isMock = IS_MOCK
   const [user, setUser] = useState<DemoUser | null>(null)
   const [sessionLoading, setSessionLoading] = useState(true)
-  const [sessionError, setSessionError] = useState('')
+  const [sessionError, setSessionError] = useState<unknown>(null)
   const [view, setView] = useState<ViewId>('overview')
   const [refreshVersion, setRefreshVersion] = useState(0)
   const [workspaceLoaded, setWorkspaceLoaded] = useState(false)
@@ -50,7 +51,7 @@ function App() {
       })
       .catch((error: unknown) => {
         if (active && (!(error instanceof ApiFailure) || error.status !== 401)) {
-          setSessionError(errorMessage(model, t, error))
+          setSessionError(error)
         }
       })
       .finally(() => {
@@ -60,7 +61,7 @@ function App() {
     return () => {
       active = false
     }
-  }, [model, t])
+  }, [])
 
   useEffect(() => {
     if (!user) return
@@ -98,9 +99,11 @@ function App() {
     setRefreshVersion((version) => version + 1)
   }
 
+  const intent = useTransferIntent(refreshWorkspace)
   async function signOut(): Promise<void> {
     try {
       await api.logout()
+      intent.reset()
       setUser(null)
       setView('overview')
       setWorkspaceLoading(false)
@@ -110,7 +113,7 @@ function App() {
       setAccounts([])
       setTransfers([])
       setBeneficiaries([])
-      setSessionError('')
+      setSessionError(null)
     } catch (error) {
       setWorkspaceError(errorMessage(model, t, error))
     }
@@ -129,10 +132,11 @@ function App() {
     return (
       <SignInPage
         isMock={isMock}
-        initialError={sessionError}
+        initialError={sessionError ? errorMessage(model, t, sessionError) : ''}
         onSignedIn={(nextUser) => {
+          intent.reset()
           setUser(nextUser)
-          setSessionError('')
+          setSessionError(null)
           setWorkspaceLoading(true)
           setWorkspaceLoaded(false)
           setWorkspaceError('')
@@ -166,7 +170,7 @@ function App() {
           beneficiaries={beneficiaries}
           transfers={transfers}
           user={activeUser}
-          onCompleted={refreshWorkspace}
+          intent={intent}
         />
       )
     }

@@ -1,6 +1,6 @@
 # FinCore Frontend Architecture
 
-Maintained in this independent Git repository at **docs/architecture.md**. Updated **2026-11-09**. The guide covers the implemented stack, interfaces, data model, operational limits, and release requirements.
+Maintained in this independent Git repository at **docs/architecture.md**. Updated **2026-12-06**. The guide covers the implemented stack, interfaces, data model, operational limits, and release requirements.
 
 ## Contents
 
@@ -83,12 +83,12 @@ The browser is an untrusted presentation client. Build-time `VITE_IS_MOCK` defau
 | [src/config.ts](../src/config.ts)                                                                                                                                                                  | Build-time API mode selection                                      |
 | [src/content.tsx](../src/content.tsx)                                                                                                                                                              | Content loading/provider contract                                  |
 | [src/content-schema.ts](../src/content-schema.ts)                                                                                                                                                  | Runtime boundary validation                                        |
-| [src/AccountsPage.tsx](../src/AccountsPage.tsx)<br>[src/App.tsx](../src/App.tsx)<br>[src/BeneficiariesPage.tsx](../src/BeneficiariesPage.tsx)<br>[src/DashboardPage.tsx](../src/DashboardPage.tsx) | Screens, composition, and interaction owners; see screen inventory |
+| [src/AccountsPage.tsx](../src/AccountsPage.tsx)<br>[src/App.tsx](../src/App.tsx)<br>[src/BeneficiariesPage.tsx](../src/BeneficiariesPage.tsx)<br>[src/DashboardPage.tsx](../src/DashboardPage.tsx)<br>[src/TransferFormPanel.tsx](../src/TransferFormPanel.tsx)<br>[src/TransferFormView.tsx](../src/TransferFormView.tsx)<br>[src/TransferHistory.tsx](../src/TransferHistory.tsx)<br>[src/TransferFeedback.tsx](../src/TransferFeedback.tsx)<br>[src/TransfersPage.tsx](../src/TransfersPage.tsx)<br>[src/transfer-intent.ts](../src/transfer-intent.ts) | Screens, composition, transfer recovery, and interaction owners; see screen inventory |
 | [src/App.css](../src/App.css)<br>[src/index.css](../src/index.css)                                                                                                                                 | Authored styling and adaptation rules                              |
 | [public/fincore-model.json](../public/fincore-model.json)                                                                                                                                          | Active public content/locale contract; no private credentials      |
-| [e2e](../e2e)                                                                                                                                                                                      | Existing test/support directory; configured does not mean rerun    |
-| [.github/workflows](../.github/workflows)                                                                                                                                                          | Configured CI; hosted outcomes require separate verification       |
-| [src/api.test.ts](../src/api.test.ts)<br>[src/config.test.ts](../src/config.test.ts)                                                                                                               | Examples of existing colocated tests                               |
+| [e2e](../e2e)                                                                                                                                                                                      | Playwright E2E specs (`data-mode.spec.ts`, `transfer-recovery.spec.ts`) |
+| [.github/workflows](../.github/workflows)                                                                                                                                                          | Pinned `Quality` workflow (`quality.yml`) reading `.nvmrc` (`24.15.0`) |
+| [src/api.test.ts](../src/api.test.ts)<br>[src/config.test.ts](../src/config.test.ts)<br>[src/TransfersPage.test.tsx](../src/TransfersPage.test.tsx)                                                | Colocated Vitest unit and component recovery suites                |
 
 The source map follows the existing framework directories and test placement.
 
@@ -104,7 +104,12 @@ UI entry and interaction owners:
 - [src/InsightsPage.tsx](../src/InsightsPage.tsx)
 - [src/SignInPage.tsx](../src/SignInPage.tsx)
 - [src/StatementsPage.tsx](../src/StatementsPage.tsx)
+- [src/TransferFeedback.tsx](../src/TransferFeedback.tsx)
+- [src/TransferFormPanel.tsx](../src/TransferFormPanel.tsx)
+- [src/TransferFormView.tsx](../src/TransferFormView.tsx)
+- [src/TransferHistory.tsx](../src/TransferHistory.tsx)
 - [src/TransfersPage.tsx](../src/TransfersPage.tsx)
+- [src/transfer-intent.ts](../src/transfer-intent.ts)
 
 The active model is [public/fincore-model.json](../public/fincore-model.json). Preserve existing loading, empty, validation, permission, success, and failure states; model text does not provide server identity. This is a web SPA; the current source owns view/tab selection and component lifecycle. The Vercel rewrite is hosting configuration, not an additional UI router. Follow the authored source for request cancellation, retry, focus cleanup, and local preference behavior; do not infer an offline queue where none exists.
 
@@ -134,6 +139,34 @@ sequenceDiagram
     API-->>UI: Transfer result and updated balances
     UI-->>Customer: Confirmation and activity
 ```
+
+The authenticated workspace keeps one in-memory key and an immutable snapshot from Review and
+send until the transfer posts or the server rejects it. Leaving Transfers preserves the request
+and locks the fields while the outcome is uncertain. Sign-out, profile change or reload clears
+the in-memory state. The API keeps its owner-scoped record. Each attempt has fresh request and
+trace IDs and a 15-second client deadline. Retry checks the original key before resubmitting.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> Confirming: Review and send
+    Confirming --> Posted: Server confirms with reference
+    Confirming --> Rejected: Business rejection
+    Confirming --> Awaiting: Reply is lost or uncertain
+    Awaiting --> Checking: Check transfer status
+    Checking --> Posted: Owner lookup finds transfer
+    Checking --> Unknown: No posted transfer for this key
+    Checking --> Awaiting: Lookup fails
+    Unknown --> Confirming: Send again with the same key
+    Awaiting --> Checking: Retry with the same request
+    Checking --> Confirming: Retry requested and key missing
+    Rejected --> Draft: Edit a field
+    Posted --> Draft: Begin another transfer
+```
+
+The status lookup is a GET to `/api/v1/transfers/by-key/{key}`. A 404 is a snapshot of the owner's
+posted records. It may arrive before the original POST commits. The draft survives both failed and
+missing lookups. Focus moves to the retry action or the posted/rejected heading.
 
 #### Manage beneficiaries
 
@@ -178,13 +211,18 @@ All business endpoints are under `/api/v1`; `/health` is public and reports proc
 
 ## 8. Security, privacy, and egress
 
-Current release limitation: **No bank connection or real funds. Model-failure recovery, a role-error translation, real identity, hosted database recovery, and deployment remain open.**
+Current release limitation: **No bank connection or real funds. A role-error translation, real identity, hosted database recovery, and deployment remain open.**
 
 Only the local simulator controls in the current source are implemented. CORS, a role label, and mode selection do not provide a new production identity boundary.
 
 Keep private credentials out of public models, browser bundles, logs, URLs, and source archives. No additional runtime network destination or external service is configured. Keep logs limited to the source-defined request/trace and safe aggregate fields. Backups, retention, deletion, and real-user ownership need explicit product/operations decisions before external exposure.
 
 ## 9. Design, accessibility, and platform adapters
+
+Vite embeds the public model at build time. The provider validates both copies against the same
+schema, including required message keys and named placeholders. A failed no-store fetch leaves the
+bundled model available with a polite Retry banner. A successful retry swaps the presentation model
+and document metadata while the signed-in app and draft stay mounted.
 
 The existing product styling is authored in [src/App.css](../src/App.css), [src/content-model.css](../src/content-model.css), [src/index.css](../src/index.css). Preserve its tokens, layout density, fonts/assets, breakpoints, and component states. User-facing strings/locale rules follow the active validated model. WCAG 2.2 AA is a target, not a verified conformance claim: keyboard/focus/dialog behavior, zoom/reflow, contrast, reduced motion, and screen readers require their applicable checks. No redesign or new visual measurements were performed here. Native/mobile packaging and device adapters are **not implemented by this web repository**.
 
@@ -201,6 +239,7 @@ Configured npm scripts, from this repository with Node **24.15.0**; use `npm.cmd
 | `npm.cmd run test`          | `vitest run`                                                                            |
 | `npm.cmd run test:coverage` | `vitest run --coverage`                                                                 |
 | `npm.cmd run test:e2e`      | `playwright test`                                                                       |
+| `npm.cmd audit`             | Audit all npm dependencies (run in `Quality` CI; 0 vulnerabilities after `DEP-01`)      |
 | `npm.cmd run format:check`  | `prettier --check "src/**/*.{ts,tsx,css}" "e2e/**/*.{ts,tsx}" "*.{ts,js,json,html,md}"` |
 | `npm.cmd run preview`       | `vite preview`                                                                          |
 
@@ -227,17 +266,15 @@ The two Git repositories remain separate. Each owns one maintained README and th
 | Capability                      | Acceptance                                                        | Owner/path                          | Current status                                                | Evidence                               | Risk                                                                                                                                                     |
 | ------------------------------- | ----------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Repository-local architecture   | Guide available in this checkout and linked from README           | docs/architecture.md; README.md     | Documented and validated                                      | File, link, and diagram checks         | Keep documentation consistent with source changes                                                                                                        |
-| UI composition and API boundary | Preserve existing workflows and failure states                    | src/AccountsPage.tsx and source map | Implemented; application verification limits are listed below | Current source and existing app design | No bank connection or real funds. Model-failure recovery, a role-error translation, real identity, hosted database recovery, and deployment remain open. |
+| UI composition and API boundary | Preserve existing workflows and failure states                    | src/AccountsPage.tsx and source map | Implemented; application verification limits are listed below | Current source and existing app design | No bank connection or real funds. A role-error translation, real identity, hosted database recovery, and deployment remain open. |
 | Public deployment               | Verified identity, data durability, recovery, and hosted behavior | Existing deployment/API boundaries  | Needs separate hardening/verification                         | No new hosted evidence                 | Local checks do not establish production readiness                                                                                                       |
 
 ## 13. Dated verification and limitations
 
-Last documentation review: **2026-11-09**. The checks below distinguish documentation validation from application and deployment testing.
+Last documentation review: **2026-12-06**. The checks below distinguish documentation validation from application and deployment testing.
 
-- Repository-local guide, README link, source-path references, section/contents anchors, and Mermaid syntax: passed documentation validation.
-- New application tests/builds, coverage, dependency audits, browser/device accessibility/performance, hosted CI, and Vercel deployment: **not rerun for the documentation updates**.
-- Frontend production builds passed on 2026-11-09 with Node 24.15.0. Build success does not establish that all application quality gates pass.
-- Outstanding baseline limit: No bank connection or real funds. Model-failure recovery, a role-error translation, real identity, hosted database recovery, and deployment remain open.
+- Round D (2026-12-06): resolved dev-tooling audit findings (`DEP-01`, `npm.cmd audit` clean at 0 vulnerabilities), split `TransfersPage.tsx` into `TransferFormPanel.tsx`, `TransferFormView.tsx`, `TransferHistory.tsx`, and `TransfersPage.tsx` (`FC-D1`), added unit recovery/validation tests in `src/TransfersPage.test.tsx` raising transfer components to 100% branch coverage (`62` tests across `10` files, **96.61% statements, 92.62% branches, 95.67% functions, 98.01% lines**), and replaced legacy `AGENTS.md` with short app facts while archiving the original to `docs/history/agents-blueprint.md` (`FC-D3`).
+- Outstanding baseline limit: No bank connection or real funds. A role-error translation, real identity, hosted database recovery, and deployment remain open.
 
 The baseline results below record earlier validation. Re-run the listed commands against the current revision before release.
 
