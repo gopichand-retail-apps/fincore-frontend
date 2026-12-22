@@ -78,11 +78,13 @@ describe('FinCore content model', () => {
     )
 
     expect(await screen.findByText('FinCore FR')).toBeTruthy()
-    expect(document.documentElement.lang).toBe('fr-FR')
-    expect(document.title).toBe(localizedModel.messages['meta.title'])
-    expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(
-      localizedModel.messages['meta.description'],
-    )
+    await waitFor(() => {
+      expect(document.documentElement.lang).toBe('fr-FR')
+      expect(document.title).toBe(localizedModel.messages['meta.title'])
+      expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(
+        localizedModel.messages['meta.description'],
+      )
+    })
     expect(fetch).toHaveBeenCalledWith(
       '/fincore-model.json',
       expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) }),
