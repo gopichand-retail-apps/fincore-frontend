@@ -1,3 +1,4 @@
+import type { useTransferIntent } from './transfer-intent'
 import { ShieldCheck } from 'lucide-react'
 import type { Account, Beneficiary, DemoUser, Transfer } from './api'
 import { useContent } from './content-context'
@@ -9,10 +10,10 @@ interface TransfersPageProps {
   beneficiaries: Beneficiary[]
   transfers: Transfer[]
   user: DemoUser
-  onCompleted: () => void
+  intent: ReturnType<typeof useTransferIntent>
 }
 
-function TransfersPage({ accounts, beneficiaries, transfers, user, onCompleted }: TransfersPageProps) {
+function TransfersPage({ accounts, beneficiaries, transfers, user, intent }: TransfersPageProps) {
   const { t } = useContent()
   const isCustomer = user.role === 'CUSTOMER'
 
@@ -29,12 +30,7 @@ function TransfersPage({ accounts, beneficiaries, transfers, user, onCompleted }
       </div>
 
       <div className="transfer-layout">
-        <TransferFormPanel
-          accounts={accounts}
-          beneficiaries={beneficiaries}
-          isCustomer={isCustomer}
-          onCompleted={onCompleted}
-        />
+        <TransferFormPanel accounts={accounts} beneficiaries={beneficiaries} isCustomer={isCustomer} intent={intent} />
 
         <aside className="transfer-aside">
           <section className="transfer-note">

@@ -63,6 +63,17 @@ test('retries a committed transfer after its response is lost with the original 
   await expect(retry).toBeFocused()
   await expect(page.getByText('Awaiting confirmation', { exact: true })).toBeVisible()
   await expect(page.locator('#transfer-memo')).toHaveValue('Lost reply regression')
+  // A stale not-found read must still be safe when the write already committed.
+  await page.route(
+    '**/api/v1/transfers/by-key/*',
+    (route) =>
+      route.fulfill({
+        status: 404,
+        headers: { 'Access-Control-Allow-Origin': 'http://127.0.0.1:5503', 'Access-Control-Allow-Credentials': 'true' },
+        json: { error: { code: 'TRANSFER_NOT_FOUND', message: 'Missing' } },
+      }),
+    { times: 1 },
+  )
   await retry.press('Enter')
   await expect(page.getByRole('heading', { name: 'Transfer posted' })).toBeFocused()
   await expect(page.locator('.transfer-success')).toContainText(replies[0].id)
@@ -84,7 +95,7 @@ test('checks a committed transfer without posting it again', async ({ page }) =>
   await page.route('**/api/v1/transfers', async (route) => {
     if (route.request().method() !== 'POST') return route.continue()
     attempts.push(route.request().headers()['idempotency-key'])
-    const response = await route.fetch()
+    const response = await route.fetch({ maxRetries: 0 })
     expect(response.ok()).toBe(true)
     reference = (await response.json()).id
     return route.abort()
@@ -168,3 +179,58 @@ test('recovers content and an unknown transfer with the keyboard across viewport
   await expect(page.getByRole('heading', { name: 'Transfer posted' })).toBeFocused()
   expect(keys).toEqual([keys[0], keys[0]])
 })
+
+for (const committed of [true, false]) {
+  test('navigation retains unresolved transfer, committed=' + committed, async ({ page }) => {
+    await draftTransfer(page, 'Across pages')
+    const from = await balance(page, source),
+      to = await balance(page, destination)
+    const keys: string[] = []
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let id = ''
+    await page.route('**/api/v1/transfers', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue()
+      keys.push(route.request().headers()['idempotency-key'])
+      if (keys.length === 1) {
+        if (committed) {
+          const response = await route.fetch({ maxRetries: 0 })
+          expect(response.ok()).toBe(true)
+          id = (await response.json()).id
+        }
+        await gate
+        return route.abort()
+      }
+      return route.continue()
+    })
+    const navigate = async () => {
+      for (const name of ['Accounts', 'Transfers']) await page.getByRole('button', { name, exact: true }).press('Enter')
+    }
+    await page.locator('.transfer-submit').press('Enter')
+    try {
+      await expect.poll(() => (committed ? Boolean(id) : keys.length === 1)).toBe(true)
+      await navigate()
+      await expect(page.locator('#transfer-amount')).toBeDisabled()
+    } finally {
+      release()
+    }
+    const check = page.getByRole('button', { name: 'Check transfer status' })
+    await expect(check).toBeVisible()
+    await navigate()
+    await expect(page.locator('#transfer-memo')).toHaveValue('Across pages')
+    await check.press('Enter')
+    if (!committed) await page.getByRole('button', { name: 'Send again' }).press('Enter')
+    await expect(page.locator('.transfer-success')).toBeVisible()
+    if (committed) await expect(page.locator('.transfer-success')).toContainText(id)
+    expect(keys).toHaveLength(committed ? 1 : 2)
+    expect(new Set(keys).size).toBe(1)
+    expect(await balance(page, source)).toBe(from - 100)
+    expect(await balance(page, destination)).toBe(to + 100)
+    await page.locator('#transfer-amount').fill('1.00')
+    await page.locator('.transfer-submit').press('Enter')
+    await expect.poll(() => new Set(keys).size).toBe(2)
+    await expect(page.locator('.transfer-success')).toBeVisible()
+  })
+}

@@ -4,27 +4,31 @@ import { useContent } from './content-context'
 import { dataString, dataStringFrom, dataStringRecord } from './content-schema'
 import { formatMoney, parseMoneyToMinor } from './format'
 import { TransferFormView, type DestinationOption } from './TransferFormView'
-import { useTransferIntent } from './transfer-intent'
+import type { useTransferIntent } from './transfer-intent'
 
 interface TransferFormPanelProps {
   accounts: Account[]
   beneficiaries: Beneficiary[]
   isCustomer: boolean
-  onCompleted: () => void
+  intent: ReturnType<typeof useTransferIntent>
 }
 
-export function TransferFormPanel({ accounts, beneficiaries, isCustomer, onCompleted }: TransferFormPanelProps) {
+export function TransferFormPanel({ accounts, beneficiaries, isCustomer, intent }: TransferFormPanelProps) {
   const { model, t } = useContent()
-  const [sourceId, setSourceId] = useState(accounts[0]?.id ?? '')
-  const [destinationId, setDestinationId] = useState('')
-  const [amount, setAmount] = useState('')
-  const [memo, setMemo] = useState('')
+  const pending = 'intent' in intent.state ? intent.state.intent.draft : undefined
+  const [sourceId, setSourceId] = useState(pending?.sourceAccountId ?? accounts[0]?.id ?? '')
+  const [destinationId, setDestinationId] = useState(pending?.destinationAccountId ?? '')
+  const [amount, setAmount] = useState(pending ? (pending.amountMinor / 100).toFixed(2) : '')
+  const [memo, setMemo] = useState(pending?.memo ?? '')
   const [fieldErrors, setFieldErrors] = useState({ source: '', destination: '', amount: '' })
-  const intent = useTransferIntent(() => {
-    setAmount('')
-    setMemo('')
-    onCompleted()
-  })
+  const [lastKind, setLastKind] = useState(intent.state.kind)
+  if (intent.state.kind !== lastKind) {
+    setLastKind(intent.state.kind)
+    if (intent.state.kind === 'posted') {
+      setAmount('')
+      setMemo('')
+    }
+  }
   const sourceAccount = accounts.find((account) => account.id === sourceId)
   const destinations = buildDestinations(accounts, beneficiaries, sourceId, model)
   const destinationValid = destinations.some((destination) => destination.id === destinationId)
@@ -81,7 +85,7 @@ export function TransferFormPanel({ accounts, beneficiaries, isCustomer, onCompl
       memo={memo}
       fieldErrors={fieldErrors}
       state={intent.state}
-      busy={intent.busy}
+      busy={Boolean(pending)}
       onRetry={intent.retry}
       onCheck={intent.check}
       onSubmit={submitTransfer}

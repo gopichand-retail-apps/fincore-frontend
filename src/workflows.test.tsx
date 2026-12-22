@@ -15,7 +15,7 @@ import InsightsPage from './InsightsPage'
 import fincoreModel from '../public/fincore-model.json'
 import SignInPage from './SignInPage'
 import StatementsPage from './StatementsPage'
-import TransfersPage from './TransfersPage'
+import TransfersPage from './transfer-test-harness'
 import { formatMoney } from './format'
 
 const model = contentModelSchema.parse(fincoreModel)

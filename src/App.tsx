@@ -7,6 +7,7 @@ import DashboardPage from './DashboardPage'
 import InsightsPage from './InsightsPage'
 import SignInPage from './SignInPage'
 import StatementsPage from './StatementsPage'
+import { useTransferIntent } from './transfer-intent'
 import TransfersPage from './TransfersPage'
 import { IS_MOCK } from './config'
 import { useContent } from './content-context'
@@ -98,9 +99,11 @@ function App() {
     setRefreshVersion((version) => version + 1)
   }
 
+  const intent = useTransferIntent(refreshWorkspace)
   async function signOut(): Promise<void> {
     try {
       await api.logout()
+      intent.reset()
       setUser(null)
       setView('overview')
       setWorkspaceLoading(false)
@@ -131,6 +134,7 @@ function App() {
         isMock={isMock}
         initialError={sessionError ? errorMessage(model, t, sessionError) : ''}
         onSignedIn={(nextUser) => {
+          intent.reset()
           setUser(nextUser)
           setSessionError(null)
           setWorkspaceLoading(true)
@@ -166,7 +170,7 @@ function App() {
           beneficiaries={beneficiaries}
           transfers={transfers}
           user={activeUser}
-          onCompleted={refreshWorkspace}
+          intent={intent}
         />
       )
     }

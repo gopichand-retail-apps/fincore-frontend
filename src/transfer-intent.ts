@@ -10,8 +10,8 @@ interface TransferIntent {
 
 export type TransferState =
   | { kind: 'draft' }
-  | { kind: 'confirming' }
-  | { kind: 'checking' }
+  | { kind: 'confirming'; intent: TransferIntent }
+  | { kind: 'checking'; intent: TransferIntent }
   | { kind: 'awaiting'; intent: TransferIntent; error: unknown }
   | { kind: 'unknown'; intent: TransferIntent }
   | { kind: 'posted'; transfer: Transfer }
@@ -36,48 +36,63 @@ export function useTransferIntent(onPosted: () => void) {
 
   useEffect(() => () => activeRequest.current?.abort(), [])
 
-  function revise() {
-    if (!activeRequest.current) setState({ kind: 'draft' })
+  function reset() {
+    activeRequest.current?.abort()
+    activeRequest.current = null
+    setState({ kind: 'draft' })
   }
 
-  async function resolve(intent: TransferIntent, action: 'send' | 'check') {
+  function revise() {
+    if (state.kind !== 'awaiting' && state.kind !== 'unknown' && !activeRequest.current) setState({ kind: 'draft' })
+  }
+
+  async function resolve(intent: TransferIntent, action: 'send' | 'check' | 'retry') {
     if (activeRequest.current) return
     const controller = new AbortController()
     activeRequest.current = controller
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(confirmationTimeoutMs)])
-    setState({ kind: action === 'check' ? 'checking' : 'confirming' })
+    let checking = action !== 'send'
+    setState({ kind: checking ? 'checking' : 'confirming', intent })
     try {
-      const transfer = await (action === 'check'
-        ? api.transferByKey(intent.key, signal)
-        : api.createTransfer(intent.draft, intent.key, signal))
+      let transfer = checking
+        ? await api.transferByKey(intent.key, signal).catch((error: unknown) => {
+            if (controller.signal.aborted || action !== 'retry' || statusFailure(intent, error).kind !== 'unknown')
+              throw error
+            checking = false
+            setState({ kind: 'confirming', intent })
+            return undefined
+          })
+        : undefined
+      transfer ??= await api.createTransfer(intent.draft, intent.key, signal)
       if (controller.signal.aborted) return
       setState({ kind: 'posted', transfer })
       onPosted()
     } catch (error) {
       if (controller.signal.aborted) return
-      if (action === 'check') {
+      if (checking) {
         setState(statusFailure(intent, error))
       } else {
         setState(isBusinessRejection(error) ? { kind: 'rejected', error } : { kind: 'awaiting', intent, error })
       }
     } finally {
-      activeRequest.current = null
+      if (activeRequest.current === controller) activeRequest.current = null
     }
   }
 
   function confirm(draft: TransferDraft) {
     if (state.kind === 'draft' || state.kind === 'posted' || state.kind === 'rejected') {
-      void resolve({ key: crypto.randomUUID(), draft }, 'send')
+      void resolve({ key: crypto.randomUUID(), draft: Object.freeze({ ...draft }) }, 'send')
     }
   }
 
   function retry() {
-    if (state.kind === 'awaiting' || state.kind === 'unknown') void resolve(state.intent, 'send')
+    if (state.kind === 'awaiting' || state.kind === 'unknown')
+      void resolve(state.intent, state.kind === 'unknown' ? 'send' : 'retry')
   }
 
   function check() {
     if (state.kind === 'awaiting' || state.kind === 'unknown') void resolve(state.intent, 'check')
   }
 
-  return { state, busy, revise, confirm, retry, check }
+  return { state, busy, reset, revise, confirm, retry, check }
 }

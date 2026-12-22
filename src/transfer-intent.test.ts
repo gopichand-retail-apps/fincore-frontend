@@ -39,6 +39,7 @@ describe('confirmed transfer intent', () => {
     new ApiFailure('Server unavailable', 'INTERNAL_ERROR', 503),
     new DOMException('Timed out before sending', 'TimeoutError'),
   ])('preserves the confirmed key after %s', async (failure) => {
+    vi.spyOn(api, 'transferByKey').mockRejectedValueOnce(new ApiFailure('Missing', 'TRANSFER_NOT_FOUND', 404))
     const send = vi.spyOn(api, 'createTransfer').mockRejectedValueOnce(failure).mockResolvedValueOnce(posted)
     const onPosted = vi.fn()
     const { result } = renderHook(() => useTransferIntent(onPosted))
@@ -55,7 +56,7 @@ describe('confirmed transfer intent', () => {
     expect(onPosted).toHaveBeenCalledOnce()
   })
 
-  it('uses a fresh key after edit or business rejection and aborts late work on unmount', async () => {
+  it('blocks edits until settlement, uses a fresh key after business rejection and aborts late work on unmount', async () => {
     const onPosted = vi.fn()
     const finalResponse = deferredTransfer()
     const send = vi
@@ -71,11 +72,14 @@ describe('confirmed transfer intent', () => {
     act(() => result.current.revise())
     const changed = { ...draft, amountMinor: 200 }
     act(() => result.current.confirm(changed))
+    expect(send).toHaveBeenCalledOnce()
+    vi.spyOn(api, 'transferByKey').mockRejectedValueOnce(new ApiFailure('Missing', 'TRANSFER_NOT_FOUND', 404))
+    act(() => result.current.retry())
     await waitFor(() => expect(result.current.state.kind).toBe('rejected'))
     act(() => result.current.confirm(changed))
     act(() => result.current.confirm(changed))
-    expect(send.mock.calls.map((call) => call[0])).toEqual([draft, changed, changed])
-    expect(new Set(send.mock.calls.map((call) => call[1])).size).toBe(3)
+    expect(send.mock.calls.map((call) => call[0])).toEqual([draft, draft, changed])
+    expect(new Set(send.mock.calls.map((call) => call[1])).size).toBe(2)
 
     unmount()
     expect(send.mock.calls[2][2]?.aborted).toBe(true)
@@ -142,4 +146,24 @@ describe('confirmed transfer intent', () => {
     await waitFor(() => expect(result.current.state.kind).toBe('posted'))
     expect(send.mock.calls[1].slice(0, 2)).toEqual(send.mock.calls[0].slice(0, 2))
   })
+})
+
+it('ignores a late reply after sign-out and never resends on lookup timeout', async () => {
+  const late = deferredTransfer()
+  const send = vi
+    .spyOn(api, 'createTransfer')
+    .mockReturnValueOnce(late.promise)
+    .mockRejectedValueOnce(new Error('lost'))
+  vi.spyOn(api, 'transferByKey').mockRejectedValueOnce(new DOMException('Lookup timeout', 'TimeoutError'))
+  const complete = vi.fn()
+  const { result } = renderHook(() => useTransferIntent(complete))
+  act(() => result.current.confirm(draft))
+  act(() => result.current.reset())
+  act(() => result.current.confirm(draft))
+  await act(async () => late.resolve(posted))
+  await waitFor(() => expect(result.current.state.kind).toBe('awaiting'))
+  act(() => result.current.retry())
+  await waitFor(() => expect(result.current.state.kind).toBe('awaiting'))
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(complete).not.toHaveBeenCalled()
 })

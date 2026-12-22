@@ -7,7 +7,7 @@ import { api, ApiFailure, type Account, type Beneficiary, type DemoUser, type Tr
 import { ContentContext } from './content-context'
 import { contentModelSchema, dataStringFrom } from './content-schema'
 import fincoreModel from '../public/fincore-model.json'
-import TransfersPage from './TransfersPage'
+import TransfersPage from './transfer-test-harness'
 
 const model = contentModelSchema.parse(fincoreModel)
 
@@ -146,7 +146,7 @@ describe('TransfersPage recovery and validation branches', () => {
     expect(await screen.findByRole('heading', { name: translate('transfers.unknown') })).toBeTruthy()
     expect(screen.getByText(translate('transfers.unknownHelp'))).toBeTruthy()
     const sendAgain = screen.getByRole('button', { name: translate('transfers.sendAgain') })
-    expect(document.activeElement).toBe(sendAgain)
+    await waitFor(() => expect(document.activeElement).toBe(sendAgain))
     submitDraftForm()
     expect(createTransfer).toHaveBeenCalledOnce()
 
@@ -166,7 +166,7 @@ describe('TransfersPage recovery and validation branches', () => {
     expect((byId('transfer-destination') as HTMLSelectElement).value).toBe('')
   })
 
-  it('renders rejected state with editable draft and clears awaiting state when changing source', async () => {
+  it('renders rejected state with editable draft and locks unresolved fields until reconciliation', async () => {
     vi.spyOn(api, 'createTransfer')
       .mockRejectedValueOnce(new ApiFailure('Insufficient funds', 'INSUFFICIENT_FUNDS', 409))
       .mockRejectedValueOnce(new ApiFailure('Timeout', 'REQUEST_FAILED', 408))
@@ -190,9 +190,8 @@ describe('TransfersPage recovery and validation branches', () => {
 
     submitDraftForm()
     expect(await screen.findByRole('heading', { name: translate('transfers.awaiting') })).toBeTruthy()
-    fireEvent.change(byId('transfer-source'), { target: { value: savings.id } })
-    expect(screen.queryByRole('heading', { name: translate('transfers.awaiting') })).toBeNull()
-    expect(screen.getByRole('button', { name: translate('transfers.reviewAndSend') })).toBeTruthy()
+    expect((byId('transfer-source') as HTMLSelectElement).disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: translate('transfers.reviewAndSend') })).toBeNull()
   })
 
   it('validates missing destination, supports custom beneficiary aliases, and handles empty destinations', () => {

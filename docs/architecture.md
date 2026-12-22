@@ -140,12 +140,11 @@ sequenceDiagram
     UI-->>Customer: Confirmation and activity
 ```
 
-The transfer form keeps one in-memory key and a snapshot of the request from Review and send through
-each retry. The API generates fresh request and trace IDs for each attempt. A 15-second client timeout
-ends the wait for a reply. A lost or invalid reply leaves the same confirmed request available for
-retry. A posted result or business rejection ends that intent. Editing a field, leaving the transfer
-form, or signing out clears the local intent. The server's owner-scoped idempotency record outlives
-the browser form.
+The authenticated workspace keeps one in-memory key and an immutable snapshot from Review and
+send until the transfer posts or the server rejects it. Leaving Transfers preserves the request
+and locks the fields while the outcome is uncertain. Sign-out, profile change or reload clears
+the in-memory state. The API keeps its owner-scoped record. Each attempt has fresh request and
+trace IDs and a 15-second client deadline. Retry checks the original key before resubmitting.
 
 ```mermaid
 stateDiagram-v2
@@ -159,9 +158,8 @@ stateDiagram-v2
     Checking --> Unknown: No posted transfer for this key
     Checking --> Awaiting: Lookup fails
     Unknown --> Confirming: Send again with the same key
-    Awaiting --> Confirming: Retry with the same request
-    Awaiting --> Draft: Edit a field
-    Unknown --> Draft: Edit a field
+    Awaiting --> Checking: Retry with the same request
+    Checking --> Confirming: Retry requested and key missing
     Rejected --> Draft: Edit a field
     Posted --> Draft: Begin another transfer
 ```
